@@ -262,6 +262,20 @@ jobs:
           adb logcat -d -b crash > logcat-crash.txt || true
           adb shell dumpsys activity activities > resumed.txt || true
           cp logcat.txt logcat-crash.txt resumed.txt ../ 2>/dev/null || true
+          # Prayer Focus Mode (0.0.6): enable NOOR's Accessibility Service the
+          # same way a user would, then capture dumpsys evidence that it binds.
+          adb shell settings put secure enabled_accessibility_services com.adangalma30.noor/expo.modules.noorfocus.NoorFocusAccessibilityService || true
+          adb shell settings put secure accessibility_enabled 1 || true
+          sleep 4
+          adb shell dumpsys accessibility > accessibility.txt || true
+          cp accessibility.txt ../ 2>/dev/null || true
+          if grep -q "NoorFocusAccessibilityService" accessibility.txt; then
+            echo "ACCESSIBILITY SERVICE BOUND (Prayer Focus wiring verified on emulator)"
+          else
+            echo "WARN: NoorFocusAccessibilityService not shown bound in emulator accessibility dumpsys (see accessibility.txt)"
+          fi
+          PID2=$(adb shell pidof com.adangalma30.noor | tr -d '\r' || true)
+          echo "pid after accessibility enable: '$PID2'"
           test -n "$PID"
           grep -i "ResumedActivity.*noor" resumed.txt
           if grep -q "FATAL EXCEPTION" logcat.txt && grep -qi "noor" logcat.txt; then
@@ -288,11 +302,11 @@ jobs:
         run: |
           mkdir -p itest
           if [ "${{ steps.test.outcome }}" = "success" ]; then
-            echo "Install & launch on Android emulator (API 30, x86_64): **PASSED** — \`adb install\` returned Success, the app process survived launch (\`pidof\` non-empty after 18 s), the resumed activity is Noor, and no FATAL exception was logged." > itest/install-test-result.md
+            echo "Install & launch on Android emulator (API 30, x86_64): **PASSED** — \`adb install\` returned Success, the app process survived launch (\`pidof\` non-empty after 30 s), the resumed activity is Noor, and no FATAL exception was logged. Prayer Focus Mode (0.0.6): the NOOR Accessibility Service was enabled via adb settings and checked in \`accessibility.txt\` (see job log for BOUND/WARN). Actual app-blocking behaviour still requires on-device confirmation." > itest/install-test-result.md
           else
             echo "Install & launch on Android emulator (API 30, x86_64): **FAILED** — see the uploaded logcat/install artifacts. Installation was NOT verified." > itest/install-test-result.md
           fi
-          cp install-out.txt launch-out.txt resumed.txt logcat.txt logcat-crash.txt itest/ 2>/dev/null || true
+          cp install-out.txt launch-out.txt resumed.txt logcat.txt logcat-crash.txt accessibility.txt itest/ 2>/dev/null || true
           cat itest/install-test-result.md
 
       - name: Upload install test evidence
